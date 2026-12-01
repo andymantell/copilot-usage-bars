@@ -5,6 +5,7 @@ const { calendarHtml } = require('./calendarHtml');
 const BAR_WIDTH = 10;
 const HOLIDAY_TTL_MS = 7 * 24 * 3600 * 1000;
 const MIN_REFRESH_MS = 60_000;
+const FETCH_TIMEOUT_MS = 15_000;
 const NON_BUDGET_KEYS = new Set(['chat', 'completions']);
 
 function bar(frac) {
@@ -116,7 +117,7 @@ function activate(context) {
     let data = context.globalState.get('bankHolidays');
     if (!data || Date.now() - data.at > HOLIDAY_TTL_MS) {
       try {
-        const r = await fetch('https://www.gov.uk/bank-holidays.json');
+        const r = await fetch('https://www.gov.uk/bank-holidays.json', { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const j = await r.json();
         const byRegion = {};
@@ -326,6 +327,7 @@ function activate(context) {
       monthItem.command = 'copilotUsageBars.refresh';
 
       const r = await fetch('https://api.github.com/copilot_internal/user', {
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'copilot-usage-bars' },
       });
       if (!r.ok) throw new Error(`copilot_internal/user returned HTTP ${r.status}`);

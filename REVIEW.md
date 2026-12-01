@@ -4,8 +4,6 @@ Code review of the extension ahead of publishing to the VS Code Marketplace, wit
 
 ## Must fix before publishing
 
-5. **`githubScopes` setting.** Done: removed; the scope is hard-coded to `user:email`.
-6. **No `fetch` timeout.** A hung request leaves `busy = true` and blocks every later refresh. Add `signal: AbortSignal.timeout(15_000)`.
 7. **No 401/403 handling.** A revoked or expired token shows a generic warning. Switch the bar to the sign-in prompt instead.
 8. **Unlimited or unsupported plans.** When there is no limited premium snapshot, the bars show an error. Hide them or show "Unlimited" instead.
 9. **Stale tooltip text.** The daily tooltip says "usage before VS Code started is not counted". That has not been true since the baseline started using the previous day's last reading.
