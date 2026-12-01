@@ -1,0 +1,31 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Check extension syntax
+        run: node --check extension.js && node --check calendarHtml.js
+
+      - name: Package extension
+        run: npx --yes @vscode/vsce@4.1.1 package --allow-missing-repository --out copilot-usage-bars.vsix
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: copilot-usage-bars
+          path: copilot-usage-bars.vsix
+          if-no-files-found: error

@@ -1,0 +1,54 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Set version from tag
+        id: version
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          # VS Code extension versions must be plain major.minor.patch.
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag '$GITHUB_REF_NAME' must be in the form vX.Y.Z"
+            exit 1
+          fi
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Check extension syntax
+        run: node --check extension.js && node --check calendarHtml.js
+
+      - name: Package extension
+        run: npx --yes @vscode/vsce@4.1.1 package --allow-missing-repository --out "copilot-usage-bars-${{ steps.version.outputs.version }}.vsix"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: copilot-usage-bars-${{ steps.version.outputs.version }}
+          path: copilot-usage-bars-${{ steps.version.outputs.version }}.vsix
+          if-no-files-found: error
+
+      - name: Attach to GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VSIX: copilot-usage-bars-${{ steps.version.outputs.version }}.vsix
+        run: |
+          # Releases created in the GitHub UI already exist; tags pushed from git need one creating.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$VSIX" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$VSIX" --title "$GITHUB_REF_NAME" --generate-notes
+          fi
