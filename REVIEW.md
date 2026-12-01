@@ -15,6 +15,6 @@ Outstanding review items. The extension is shared as a `.vsix` from this reposit
 
 ## Manifest gaps
 
-- Add a `CHANGELOG.md` and an `icon` (128×128 PNG).
+- Add a `CHANGELOG.md` and an `icon` (128Ã—128 PNG).
 - Add `repository` and `keywords`.
 - Add `"capabilities": { "untrustedWorkspaces": { "supported": true }, "virtualWorkspaces": true }`.
