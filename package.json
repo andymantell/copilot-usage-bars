@@ -5,6 +5,11 @@
   "version": "0.1.0",
   "publisher": "andymantell",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/andymantell/copilot-usage-bars.git"
+  },
+  "keywords": ["copilot", "usage", "quota", "premium requests", "status bar"],
   "main": "./extension.js",
   "scripts": {
     "test": "node --test"
