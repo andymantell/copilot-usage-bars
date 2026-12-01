@@ -288,7 +288,7 @@ function activate(context) {
   }
 
   function showSignIn(tip) {
-    showError('$(sign-in) Copilot usage', tip);
+    showMessage('$(sign-in) Copilot usage', tip);
     monthItem.command = 'copilotUsageBars.signIn';
   }
 
@@ -302,7 +302,7 @@ function activate(context) {
     return [undefined, undefined];
   }
 
-  function showError(text, tip) {
+  function showMessage(text, tip) {
     for (const it of [monthItem, dayItem]) {
       it.text = text;
       it.tooltip = tip;
@@ -362,7 +362,17 @@ function activate(context) {
       );
 
       const [key, snap] = pickSnapshot(data);
-      if (!snap) throw new Error('No limited quota snapshot in response; see log for available keys');
+      if (!snap || snap.unlimited) {
+        // Nothing to pace against, so show a neutral note rather than an error.
+        const plan = data.copilot_plan ? ` (plan: ${data.copilot_plan})` : '';
+        showMessage(
+          snap ? 'Copilot usage: unlimited' : 'Copilot usage: no limit',
+          snap
+            ? `Your Copilot plan has unlimited "${key}"${plan}, so there is no usage to pace.`
+            : `No premium request limit found for your Copilot account${plan}. See "Copilot Usage Bars: Show Log" for the available quotas.`
+        );
+        return;
+      }
 
       const hasEntitlement = typeof snap.entitlement === 'number' && snap.entitlement > 0;
       const total = hasEntitlement ? snap.entitlement : 100;
@@ -401,7 +411,7 @@ function activate(context) {
       await renderDay();
     } catch (e) {
       out.appendLine(`refresh failed: ${e.stack ?? e.message}`);
-      showError('$(warning) Copilot usage', `${e.message}\n\nSee "Copilot Usage Bars: Show Log"`);
+      showMessage('$(warning) Copilot usage', `${e.message}\n\nSee "Copilot Usage Bars: Show Log"`);
     } finally {
       busy = false;
     }
