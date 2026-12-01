@@ -4,7 +4,6 @@ Code review of the extension ahead of publishing to the VS Code Marketplace, wit
 
 ## Correctness improvements
 
-10. **Month end and quota reset date.** `workingDaysLeft` counts to the end of the calendar month. It should count to the day before `quota_reset_date`. This account resets on the 1st; personal plans may reset on another day, which is not yet verified.
 12. **Multiple windows.** Each VS Code window runs its own instance: separate polling, a separate watcher, and separate `globalState` writes. N windows means N API calls per interval. Coordinate between windows, for example by polling only from the focused window or sharing the last fetch time through `globalState`.
 14. **`refreshMinutes` needs a reload.** Restart the interval when the setting changes.
 15. **Duplicate focus cooldown.** The `> 60_000` check in `onDidChangeWindowState` repeats `MIN_REFRESH_MS`. Remove it.

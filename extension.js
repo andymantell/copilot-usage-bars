@@ -28,14 +28,23 @@ function isWorkingDay(d, cal) {
   return cal.workingDays.has(WEEKDAYS[d.getDay()]) && !cal.bank.has(k);
 }
 
-// Counts today if it is a working day.
-function workingDaysLeft(now, cal) {
-  const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+// Counts today if it is a working day, up to the day before the quota resets.
+// Falls back to month end when the reset date is missing, unparseable or not in the future.
+function workingDaysLeft(now, cal, resetDate) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const reset = resetDate && parseDate(String(resetDate).slice(0, 10));
+  const end = reset && reset > today ? new Date(reset.getFullYear(), reset.getMonth(), reset.getDate() - 1)
+    : new Date(now.getFullYear(), now.getMonth() + 1, 0);
   let n = 0;
-  for (let d = new Date(now.getFullYear(), now.getMonth(), now.getDate()); d <= end; d.setDate(d.getDate() + 1)) {
+  for (const d = new Date(today); d <= end; d.setDate(d.getDate() + 1)) {
     if (isWorkingDay(d, cal)) n++;
   }
   return n;
+}
+
+function resetLabel(now, resetDate) {
+  const reset = resetDate && parseDate(String(resetDate).slice(0, 10));
+  return reset && reset > now ? `until reset on ${ymd(reset)}` : 'this month';
 }
 
 const fmt = (n) => Math.round(n).toLocaleString('en-GB');
@@ -407,7 +416,7 @@ function activate(context) {
         await context.globalState.update('dayBaseline', base);
       }
       await context.globalState.update('lastReading', { date: today, remaining });
-      latest = { remaining, unit };
+      latest = { remaining, unit, resetDate: data.quota_reset_date };
       await renderDay();
     } catch (e) {
       out.appendLine(`refresh failed: ${e.stack ?? e.message}`);
@@ -420,13 +429,13 @@ function activate(context) {
   // Recomputes the daily bar from the last reading, so working pattern changes show without waiting for the API cooldown.
   async function renderDay() {
     if (!latest) return;
-    const { remaining, unit } = latest;
+    const { remaining, unit, resetDate } = latest;
     const now = new Date();
     const base = context.globalState.get('dayBaseline');
     if (!base || base.date !== ymd(now)) return refresh(false);
     await pruneDaysOff();
     const cal = await workCalendar();
-    const daysLeft = workingDaysLeft(now, cal);
+    const daysLeft = workingDaysLeft(now, cal, resetDate);
     const workingToday = isWorkingDay(now, cal);
     const budget = Math.max(base.remaining, 0) / Math.max(daysLeft, 1);
     const usedToday = Math.max(0, base.remaining - remaining);
@@ -435,7 +444,7 @@ function activate(context) {
     dayItem.text = `Daily limit ${bar(frac)} ${Math.round(frac * 100)}% (${fmt(usedToday)}${unit} / ${fmt(budget)}${unit})`;
     dayItem.tooltip = new vscode.MarkdownString(
       `**Daily limit**\n\n${fmt(usedToday)}${unit} used today of a ${fmt(budget)}${unit} budget\n\n` +
-        `Start-of-day remaining ${fmt(base.remaining)}${unit} / ${daysLeft} working day${daysLeft === 1 ? '' : 's'} left` +
+        `Start-of-day remaining ${fmt(base.remaining)}${unit} / ${daysLeft} working day${daysLeft === 1 ? '' : 's'} left ${resetLabel(now, resetDate)}` +
         `${workingToday ? ' (incl. today)' : ' (today is a rest day)'}\n\n` +
         `Today starts from the last reading before today, so usage while VS Code was closed (e.g. over a weekend) counts towards today.`
     );
