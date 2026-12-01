@@ -27,9 +27,10 @@ function activate(context) {
     const align = cfg().get('alignment') === 'left' ? vscode.StatusBarAlignment.Left : vscode.StatusBarAlignment.Right;
     const priority = cfg().get('priority');
     const prev = [monthItem, dayItem];
-    monthItem = vscode.window.createStatusBarItem('copilotUsageBars.month', align, priority);
-    // Higher priority sits further left on both sides; the fraction keeps the pair adjacent.
-    dayItem = vscode.window.createStatusBarItem('copilotUsageBars.day', align, priority - 0.001);
+    // Higher priority sits further left on both sides. Both fall strictly between `priority` and `priority + 1`,
+    // so other extensions' items (usually whole-number priorities, often the default 0) can't land between them.
+    monthItem = vscode.window.createStatusBarItem('copilotUsageBars.month', align, priority + 0.002);
+    dayItem = vscode.window.createStatusBarItem('copilotUsageBars.day', align, priority + 0.001);
     monthItem.name = 'Copilot monthly usage';
     dayItem.name = 'Copilot daily limit';
     monthItem.text = 'Monthly usage …';
