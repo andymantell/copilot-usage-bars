@@ -6,10 +6,14 @@
   "publisher": "andymantell",
   "license": "MIT",
   "main": "./extension.js",
+  "scripts": {
+    "test": "node --test"
+  },
   "extensionKind": ["ui", "workspace"],
   "files": [
     "extension.js",
     "calendarHtml.js",
+    "helpers.js",
     "LICENSE"
   ],
   "engines": { "vscode": "^1.90.0" },

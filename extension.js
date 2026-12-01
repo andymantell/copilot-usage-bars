@@ -2,85 +2,17 @@ const vscode = require('vscode');
 const { randomBytes } = require('crypto');
 const { calendarHtml } = require('./calendarHtml');
 
-const BAR_WIDTH = 10;
+const {
+  WEEKDAYS, bar, ymd, parseDate, expandEntry, toRanges, isWorkingDay, toggleDate, workingDaysLeft, resetLabel, pastel,
+} = require('./helpers');
+
 const HOLIDAY_TTL_MS = 7 * 24 * 3600 * 1000;
 const MIN_REFRESH_MS = 60_000;
 const FETCH_TIMEOUT_MS = 15_000;
 const NON_BUDGET_KEYS = new Set(['chat', 'completions']);
-
-function bar(frac) {
-  const n = Math.round(Math.max(0, Math.min(1, frac)) * BAR_WIDTH);
-  return '▰'.repeat(n) + '▱'.repeat(BAR_WIDTH - n);
-}
-
-function ymd(d) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const CALENDAR_KEYS = ['workingDays', 'extraDaysOff', 'extraWorkingDays', 'bankHolidayRegion'];
 
-// cal: { workingDays: Set<'mon'..>, bank: Set<date>, extraWorking: Set<date>, extraOff: Set<date> }
-function isWorkingDay(d, cal) {
-  const k = ymd(d);
-  if (cal.extraOff.has(k)) return false;
-  if (cal.extraWorking.has(k)) return true;
-  return cal.workingDays.has(WEEKDAYS[d.getDay()]) && !cal.bank.has(k);
-}
-
-// Counts today if it is a working day, up to the day before the quota resets.
-// Falls back to month end when the reset date is missing, unparseable or not in the future.
-function workingDaysLeft(now, cal, resetDate) {
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const reset = resetDate && parseDate(String(resetDate).slice(0, 10));
-  const end = reset && reset > today ? new Date(reset.getFullYear(), reset.getMonth(), reset.getDate() - 1)
-    : new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  let n = 0;
-  for (const d = new Date(today); d <= end; d.setDate(d.getDate() + 1)) {
-    if (isWorkingDay(d, cal)) n++;
-  }
-  return n;
-}
-
-function resetLabel(now, resetDate) {
-  const reset = resetDate && parseDate(String(resetDate).slice(0, 10));
-  return reset && reset > now ? `until reset on ${ymd(reset)}` : 'this month';
-}
-
 const fmt = (n) => Math.round(n).toLocaleString('en-GB');
-
-function hslToHex(h, s, l) {
-  s /= 100;
-  l /= 100;
-  const a = s * Math.min(l, 1 - l);
-  const f = (n) => {
-    const k = (n + h / 30) % 12;
-    const c = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
-    return Math.round(255 * c).toString(16).padStart(2, '0');
-  };
-  return `#${f(0)}${f(8)}${f(4)}`;
-}
-
-// Hue sweeps green (120) to red (0) as frac goes 0 to 1.
-const pastel = (frac) => hslToHex(120 * (1 - Math.max(0, Math.min(1, frac))), 55, 78);
-
-function parseDate(s) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return undefined;
-  const [y, m, d] = s.split('-').map(Number);
-  const dt = new Date(y, m - 1, d);
-  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d ? dt : undefined;
-}
-
-// Accepts "YYYY-MM-DD" or "YYYY-MM-DD/YYYY-MM-DD"; returns [] if invalid.
-function expandEntry(entry) {
-  const [a, b = a] = String(entry).split('/').map((s) => s.trim());
-  const start = parseDate(a);
-  const end = parseDate(b);
-  if (!start || !end || end < start) return [];
-  const days = [];
-  for (const d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) days.push(ymd(d));
-  return days;
-}
 
 function activate(context) {
   const cfg = () => vscode.workspace.getConfiguration('copilotUsageBars');
@@ -162,38 +94,14 @@ function activate(context) {
 
   async function setExtraOffDays(days) {
     const invalid = (cfg().get('extraDaysOff') ?? []).filter((e) => !expandEntry(e).length);
-    const ranges = [];
-    for (const d of [...days].sort()) {
-      const last = ranges[ranges.length - 1];
-      const next = last && parseDate(last.end);
-      if (next) next.setDate(next.getDate() + 1);
-      if (next && ymd(next) === d) last.end = d;
-      else ranges.push({ start: d, end: d });
-    }
-    const entries = ranges.map((r) => (r.start === r.end ? r.start : `${r.start}/${r.end}`));
-    await cfg().update('extraDaysOff', [...invalid, ...entries], vscode.ConfigurationTarget.Global);
+    await cfg().update('extraDaysOff', [...invalid, ...toRanges(days)], vscode.ConfigurationTarget.Global);
   }
 
   async function toggleDay(date) {
     const d = parseDate(date);
     if (!d || date < ymd(new Date())) return;
     const cal = await workCalendar();
-    // Off by default: not in the standard week, or a bank holiday.
-    const defaultOff = !cal.workingDays.has(WEEKDAYS[d.getDay()]) || cal.bank.has(date);
-    let offChanged = false;
-    if (isWorkingDay(d, cal)) {
-      if (defaultOff) cal.extraWorking.delete(date);
-      else {
-        cal.extraOff.add(date);
-        offChanged = true;
-      }
-    } else {
-      offChanged = cal.extraOff.delete(date);
-      // A booked day off on a day that is off anyway reverts to the default first.
-      if (defaultOff && !offChanged) cal.extraWorking.add(date);
-    }
-    // Overrides that now match the default are redundant.
-    if (!defaultOff) cal.extraWorking.delete(date);
+    const offChanged = toggleDate(cal, date);
     if (offChanged) await setExtraOffDays(cal.extraOff);
     await cfg().update('extraWorkingDays', [...cal.extraWorking].sort(), vscode.ConfigurationTarget.Global);
   }

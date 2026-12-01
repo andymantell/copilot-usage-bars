@@ -68,6 +68,12 @@ Press **F5** (Run Extension) to open an Extension Development Host window runnin
 window the local source replaces any installed release; other windows are unaffected. Changes need the
 development window reloaded (**Developer: Reload Window**).
 
+Run the unit tests (Node 22) with:
+
+```powershell
+node --test
+```
+
 ## Build locally
 
 ```powershell

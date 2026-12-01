@@ -4,7 +4,6 @@ Outstanding review items. The extension is shared as a `.vsix` from this reposit
 
 ## Code quality
 
-18. **Tests.** Move the pure helpers (`workingDaysLeft`, `expandEntry`, the range merging in `toggleDay`, `bar`, `pastel`) into their own module and unit test them with `node --test`. The range merging and the month-end and reset-date edge cases carry the most risk.
 19. **`refresh()` length.** At about 100 lines, it should be split into fetch, compute, baseline and render steps.
 20. **Command titles.** Use the `"category": "Copilot Usage Bars"` field instead of prefixing every title.
 21. **Webview.** The CSP, nonce and message validation are good. Also add `localResourceRoots: []`.

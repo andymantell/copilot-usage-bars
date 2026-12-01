@@ -30,7 +30,10 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Check extension syntax
-        run: node --check extension.js && node --check calendarHtml.js
+        run: node --check extension.js && node --check calendarHtml.js && node --check helpers.js
+
+      - name: Test
+        run: node --test
 
       - name: Package extension
         run: npx --yes @vscode/vsce@4.1.1 package --allow-missing-repository --out "copilot-usage-bars-${{ steps.version.outputs.version }}.vsix"
