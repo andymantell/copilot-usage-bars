@@ -274,7 +274,7 @@ function activate(context) {
   async function getToken(interactive) {
     const session = await vscode.authentication.getSession(
       'github',
-      cfg().get('githubScopes'),
+      ['user:email'],
       interactive ? { createIfNone: true } : { silent: true }
     );
     return session?.accessToken;

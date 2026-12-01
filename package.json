@@ -74,12 +74,6 @@
           "items": { "type": "string" },
           "default": [],
           "description": "Dates (YYYY-MM-DD) you are working that would otherwise be off: bank holidays or days outside your standard week. Toggled from the Days Off Calendar."
-        },
-        "copilotUsageBars.githubScopes": {
-          "type": "array",
-          "items": { "type": "string" },
-          "default": ["user:email"],
-          "description": "GitHub OAuth scopes requested from VS Code's built-in GitHub sign-in."
         }
       }
     }

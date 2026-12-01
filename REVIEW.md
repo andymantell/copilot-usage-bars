@@ -4,11 +4,7 @@ Code review of the extension ahead of publishing to the VS Code Marketplace, wit
 
 ## Must fix before publishing
 
-1. **Remote workspaces.** Done: `"extensionKind": ["ui", "workspace"]`. Without it the extension defaults to running on the remote host, so a `.vsix` installed locally would not run in Remote SSH, WSL or Dev Container windows until installed there too. `workspace` stays as a fallback for browser-based Codespaces, where there is no local extension host.
-2. **Forced status bar position.** Done: `copilotUsageBars.alignment` (default `right`) and `copilotUsageBars.priority` (default `0`) settings replace the hard-coded priority `100001`. Changes apply without a reload.
-3. **UK-only bank holidays.** Partly done: the standard working week is configurable (`copilotUsageBars.workingDays`), and any rest day or bank holiday can be marked as worked (`copilotUsageBars.extraWorkingDays`), both from the Days Off Calendar. UK bank holidays stay on by default. Still open: other countries.
-4. **Hard-coded locale.** Number formatting (`fmt`) and the calendar use `'en-GB'`, and weeks always start on Monday. Use the user's locale.
-5. **`githubScopes` setting.** Users can break sign-in with this setting. Hard-code the scope and remove the setting.
+5. **`githubScopes` setting.** Done: removed; the scope is hard-coded to `user:email`.
 6. **No `fetch` timeout.** A hung request leaves `busy = true` and blocks every later refresh. Add `signal: AbortSignal.timeout(15_000)`.
 7. **No 401/403 handling.** A revoked or expired token shows a generic warning. Switch the bar to the sign-in prompt instead.
 8. **Unlimited or unsupported plans.** When there is no limited premium snapshot, the bars show an error. Hide them or show "Unlimited" instead.

@@ -49,7 +49,6 @@ All are in the Command Palette under **Copilot Usage Bars**:
 | `copilotUsageBars.workingDays` | `["mon", ..., "fri"]` | Standard working week, set from the calendar headings |
 | `copilotUsageBars.extraDaysOff` | `[]` | Days off, edited by the days off commands. Past entries are removed automatically |
 | `copilotUsageBars.extraWorkingDays` | `[]` | Rest days or bank holidays you are working, toggled from the calendar. Past entries are removed automatically |
-| `copilotUsageBars.githubScopes` | `["user:email"]` | OAuth scopes requested at sign-in |
 
 Usage also refreshes when the window regains focus or settings change, at most once a minute.
 
