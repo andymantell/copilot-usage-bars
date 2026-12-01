@@ -5,6 +5,7 @@
   "version": "0.1.0",
   "publisher": "andymantell",
   "license": "MIT",
+  "icon": "icon.png",
   "repository": {
     "type": "git",
     "url": "https://github.com/andymantell/copilot-usage-bars.git"
@@ -19,6 +20,8 @@
     "extension.js",
     "calendarHtml.js",
     "helpers.js",
+    "icon.png",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "engines": { "vscode": "^1.90.0" },

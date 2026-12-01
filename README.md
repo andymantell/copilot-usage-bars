@@ -88,7 +88,8 @@ code --install-extension copilot-usage-bars-<version>.vsix --force
 - `.github/workflows/release.yml` runs when a `vX.Y.Z` tag is pushed, including tags created by
   publishing a release in the GitHub UI. It sets the version in `package.json` to match the tag (in CI
   only, not committed), packages the extension and attaches the `.vsix` to the tag's GitHub release,
-  creating the release if it doesn't exist. Either publish a release in the GitHub UI, or:
+  creating the release if it doesn't exist. Add the release to `CHANGELOG.md` first, then either publish a
+  release in the GitHub UI, or:
 
   ```powershell
   git tag v0.1.0
