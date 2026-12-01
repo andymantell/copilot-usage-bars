@@ -473,11 +473,17 @@ function activate(context) {
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('copilotUsageBars.alignment') || e.affectsConfiguration('copilotUsageBars.priority')) createItems();
       else if (CALENDAR_KEYS.some((k) => e.affectsConfiguration(`copilotUsageBars.${k}`))) renderDay();
+      else if (e.affectsConfiguration('copilotUsageBars.refreshMinutes')) startTimer();
       else if (e.affectsConfiguration('copilotUsageBars')) refresh();
     })
   );
 
-  const timer = setInterval(() => refresh(), refreshMs());
+  let timer;
+  const startTimer = () => {
+    clearInterval(timer);
+    timer = setInterval(() => refresh(), refreshMs());
+  };
+  startTimer();
   context.subscriptions.push({ dispose: () => clearInterval(timer) });
 
   refresh();
