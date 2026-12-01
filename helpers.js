@@ -97,6 +97,19 @@ function resetLabel(now, resetDate) {
   return reset && reset > now ? `until reset on ${ymd(reset)}` : 'this month';
 }
 
+// Returns { total, remaining, unit } for a quota snapshot, or undefined if it has no usable figures.
+// Without an entitlement, figures are percentages of 100.
+function usageFromSnapshot(snap) {
+  const hasEntitlement = typeof snap.entitlement === 'number' && snap.entitlement > 0;
+  const total = hasEntitlement ? snap.entitlement : 100;
+  // `remaining`/`percent_remaining` lag behind `credits_used`, so prefer the latter.
+  const remaining = hasEntitlement && typeof snap.credits_used === 'number' ? total - snap.credits_used
+    : typeof snap.remaining === 'number' ? snap.remaining
+    : typeof snap.percent_remaining === 'number' ? (snap.percent_remaining / 100) * total
+    : undefined;
+  return remaining === undefined ? undefined : { total, remaining, unit: hasEntitlement ? '' : '%' };
+}
+
 function hslToHex(h, s, l) {
   s /= 100;
   l /= 100;
@@ -123,5 +136,6 @@ module.exports = {
   toggleDate,
   workingDaysLeft,
   resetLabel,
+  usageFromSnapshot,
   pastel,
 };

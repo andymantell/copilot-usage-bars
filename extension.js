@@ -3,7 +3,8 @@ const { randomBytes } = require('crypto');
 const { calendarHtml } = require('./calendarHtml');
 
 const {
-  WEEKDAYS, bar, ymd, parseDate, expandEntry, toRanges, isWorkingDay, toggleDate, workingDaysLeft, resetLabel, pastel,
+  WEEKDAYS, bar, ymd, parseDate, expandEntry, toRanges, isWorkingDay, toggleDate, workingDaysLeft, resetLabel,
+  usageFromSnapshot, pastel,
 } = require('./helpers');
 
 const HOLIDAY_TTL_MS = 7 * 24 * 3600 * 1000;
@@ -246,40 +247,8 @@ function activate(context) {
       }
       monthItem.command = 'copilotUsageBars.refresh';
 
-      const shared = context.globalState.get('lastFetch');
-      let data;
-      if (shared && Date.now() - shared.at < Math.max(maxAge, 0)) {
-        data = shared.data;
-      } else {
-        const r = await fetch('https://api.github.com/copilot_internal/user', {
-          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-          headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'copilot-usage-bars' },
-        });
-        if (r.status === 401 || r.status === 403) {
-          authRejected = true;
-          await context.globalState.update('lastFetch', undefined);
-          out.warn(`copilot_internal/user returned HTTP ${r.status}; sign-in needed`);
-          showSignIn(
-            `GitHub rejected the sign-in (HTTP ${r.status}). Click to sign in again, with the account that has Copilot.`
-          );
-          return;
-        }
-        if (!r.ok) throw new Error(`copilot_internal/user returned HTTP ${r.status}`);
-        data = await r.json();
-        await context.globalState.update('lastFetch', { at: Date.now(), data });
-        out.debug(
-          `quota response ${JSON.stringify({
-            copilot_plan: data.copilot_plan,
-            token_based_billing: data.token_based_billing,
-            quota_reset_date: data.quota_reset_date,
-            quota_snapshots: data.quota_snapshots,
-          })}`
-        );
-      }
-      // Logged once per change at info level, so the available quotaKey values are visible without debug logging.
-      const quotas = `plan ${data.copilot_plan ?? 'unknown'}, quotas: ${Object.keys(data.quota_snapshots ?? {}).join(', ') || 'none'}`;
-      if (quotas !== loggedQuotas) out.info((loggedQuotas = quotas));
-      authRejected = false;
+      const data = await fetchUsage(token, maxAge);
+      if (!data) return;
 
       const [key, snap] = pickSnapshot(data);
       if (!snap || snap.unlimited) {
@@ -294,40 +263,11 @@ function activate(context) {
         return;
       }
 
-      const hasEntitlement = typeof snap.entitlement === 'number' && snap.entitlement > 0;
-      const total = hasEntitlement ? snap.entitlement : 100;
-      // `remaining`/`percent_remaining` lag behind `credits_used`, so prefer the latter.
-      const remaining = hasEntitlement && typeof snap.credits_used === 'number' ? total - snap.credits_used
-        : typeof snap.remaining === 'number' ? snap.remaining
-        : typeof snap.percent_remaining === 'number' ? (snap.percent_remaining / 100) * total
-        : undefined;
-      if (remaining === undefined) throw new Error(`Snapshot "${key}" has no remaining/percent_remaining`);
-      const unit = hasEntitlement ? '' : '%';
-      const used = total - remaining;
-
-      monthItem.text = `Monthly usage ${bar(used / total)} ${Math.round((used / total) * 100)}%`;
-      monthItem.tooltip = new vscode.MarkdownString(
-        `**Monthly Copilot usage**\n\n${fmt(used)}${unit} of ${fmt(total)}${unit} used, ${fmt(remaining)}${unit} left` +
-          (data.quota_reset_date ? `\n\nResets ${data.quota_reset_date}` : '')
-      );
-      monthItem.backgroundColor = remaining <= 0 ? new vscode.ThemeColor('statusBarItem.errorBackground') : undefined;
-      monthItem.show();
-
-      const now = new Date();
-      const today = ymd(now);
-      let base = context.globalState.get('dayBaseline');
-      const last = context.globalState.get('lastReading');
-      if (!base || base.date !== today) {
-        // Yesterday's final reading is the true start of today; fall back to now on first ever run.
-        const start = last && last.remaining >= remaining ? last.remaining : remaining;
-        base = { date: today, remaining: start };
-        await context.globalState.update('dayBaseline', base);
-      } else if (remaining > base.remaining) {
-        base = { date: today, remaining };
-        await context.globalState.update('dayBaseline', base);
-      }
-      await context.globalState.update('lastReading', { date: today, remaining });
-      latest = { remaining, unit, resetDate: data.quota_reset_date };
+      const usage = usageFromSnapshot(snap);
+      if (!usage) throw new Error(`Snapshot "${key}" has no remaining/percent_remaining`);
+      renderMonth(usage, data.quota_reset_date);
+      await updateBaseline(usage.remaining);
+      latest = { remaining: usage.remaining, unit: usage.unit, resetDate: data.quota_reset_date };
       await renderDay();
     } catch (e) {
       out.error(e);
@@ -335,6 +275,70 @@ function activate(context) {
     } finally {
       busy = false;
     }
+  }
+
+  // Returns the quota response, from the shared reading if it is fresh enough, or undefined if GitHub rejected the token.
+  async function fetchUsage(token, maxAge) {
+    const shared = context.globalState.get('lastFetch');
+    let data;
+    if (shared && Date.now() - shared.at < Math.max(maxAge, 0)) {
+      data = shared.data;
+    } else {
+      const r = await fetch('https://api.github.com/copilot_internal/user', {
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'copilot-usage-bars' },
+      });
+      if (r.status === 401 || r.status === 403) {
+        authRejected = true;
+        await context.globalState.update('lastFetch', undefined);
+        out.warn(`copilot_internal/user returned HTTP ${r.status}; sign-in needed`);
+        showSignIn(
+          `GitHub rejected the sign-in (HTTP ${r.status}). Click to sign in again, with the account that has Copilot.`
+        );
+        return undefined;
+      }
+      if (!r.ok) throw new Error(`copilot_internal/user returned HTTP ${r.status}`);
+      data = await r.json();
+      await context.globalState.update('lastFetch', { at: Date.now(), data });
+      out.debug(
+        `quota response ${JSON.stringify({
+          copilot_plan: data.copilot_plan,
+          token_based_billing: data.token_based_billing,
+          quota_reset_date: data.quota_reset_date,
+          quota_snapshots: data.quota_snapshots,
+        })}`
+      );
+    }
+    // Logged once per change at info level, so the available quotaKey values are visible without debug logging.
+    const quotas = `plan ${data.copilot_plan ?? 'unknown'}, quotas: ${Object.keys(data.quota_snapshots ?? {}).join(', ') || 'none'}`;
+    if (quotas !== loggedQuotas) out.info((loggedQuotas = quotas));
+    authRejected = false;
+    return data;
+  }
+
+  function renderMonth({ total, remaining, unit }, resetDate) {
+    const used = total - remaining;
+    monthItem.text = `Monthly usage ${bar(used / total)} ${Math.round((used / total) * 100)}%`;
+    monthItem.tooltip = new vscode.MarkdownString(
+      `**Monthly Copilot usage**\n\n${fmt(used)}${unit} of ${fmt(total)}${unit} used, ${fmt(remaining)}${unit} left` +
+        (resetDate ? `\n\nResets ${resetDate}` : '')
+    );
+    monthItem.backgroundColor = remaining <= 0 ? new vscode.ThemeColor('statusBarItem.errorBackground') : undefined;
+    monthItem.show();
+  }
+
+  async function updateBaseline(remaining) {
+    const today = ymd(new Date());
+    const base = context.globalState.get('dayBaseline');
+    const last = context.globalState.get('lastReading');
+    if (!base || base.date !== today) {
+      // Yesterday's final reading is the true start of today; fall back to now on first ever run.
+      const start = last && last.remaining >= remaining ? last.remaining : remaining;
+      await context.globalState.update('dayBaseline', { date: today, remaining: start });
+    } else if (remaining > base.remaining) {
+      await context.globalState.update('dayBaseline', { date: today, remaining });
+    }
+    await context.globalState.update('lastReading', { date: today, remaining });
   }
 
   // Recomputes the daily bar from the last reading, so working pattern changes show without waiting for the API cooldown.

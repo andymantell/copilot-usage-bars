@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { bar, expandEntry, toRanges, toggleDate, workingDaysLeft, resetLabel, pastel } = require('../helpers');
+const { bar, expandEntry, toRanges, toggleDate, workingDaysLeft, resetLabel, usageFromSnapshot, pastel } = require('../helpers');
 
 const cal = (o = {}) => ({
   workingDays: new Set(o.workingDays ?? ['mon', 'tue', 'wed', 'thu', 'fri']),
@@ -86,6 +86,13 @@ test('workingDaysLeft falls back to month end for missing or past reset dates', 
     assert.equal(workingDaysLeft(now, c, r), 21);
     assert.equal(resetLabel(now, r), 'this month');
   }
+});
+
+test('usageFromSnapshot prefers credits_used and falls back to percentages', () => {
+  assert.deepEqual(usageFromSnapshot({ entitlement: 1000, credits_used: 400, remaining: 700 }), { total: 1000, remaining: 600, unit: '' });
+  assert.deepEqual(usageFromSnapshot({ entitlement: 1000, remaining: 700 }), { total: 1000, remaining: 700, unit: '' });
+  assert.deepEqual(usageFromSnapshot({ percent_remaining: 25 }), { total: 100, remaining: 25, unit: '%' });
+  assert.equal(usageFromSnapshot({ entitlement: 0 }), undefined);
 });
 
 test('workingDaysLeft applies overrides and counts today', () => {
