@@ -116,11 +116,8 @@ function activate(context) {
   context.subscriptions.push(out, { dispose: () => { monthItem.dispose(); dayItem.dispose(); } });
 
   let busy = false;
-  let lastRun = 0;
-  let pending;
   let latest;
   let authRejected = false;
-  context.subscriptions.push({ dispose: () => clearTimeout(pending) });
 
   async function bankHolidays() {
     const region = cfg().get('bankHolidayRegion');
@@ -324,19 +321,13 @@ function activate(context) {
     dayItem.hide();
   }
 
-  async function refresh(interactive = false) {
+  const refreshMs = () => Math.max(1, cfg().get('refreshMinutes')) * 60_000;
+
+  // Usage is shared between windows through globalState: a window only calls the API when the
+  // shared reading is older than maxAge, so N windows make roughly one call per interval.
+  async function refresh({ interactive = false, maxAge = refreshMs() } = {}) {
     if (busy) return;
-    const wait = MIN_REFRESH_MS - (Date.now() - lastRun);
-    if (!interactive && wait > 0) {
-      // Coalesce everything inside the cooldown into one refresh when it ends.
-      pending ??= setTimeout(() => {
-        pending = undefined;
-        refresh(false);
-      }, wait);
-      return;
-    }
     busy = true;
-    lastRun = Date.now();
     try {
       // A rejected token stays cached by VS Code, so don't retry it until the user signs in again.
       const token = authRejected && !interactive ? undefined : await getToken(interactive);
@@ -346,29 +337,37 @@ function activate(context) {
       }
       monthItem.command = 'copilotUsageBars.refresh';
 
-      const r = await fetch('https://api.github.com/copilot_internal/user', {
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'copilot-usage-bars' },
-      });
-      if (r.status === 401 || r.status === 403) {
-        authRejected = true;
-        out.appendLine(`copilot_internal/user returned HTTP ${r.status}; sign-in needed`);
-        showSignIn(
-          `GitHub rejected the sign-in (HTTP ${r.status}). Click to sign in again, with the account that has Copilot.`
+      const shared = context.globalState.get('lastFetch');
+      let data;
+      if (shared && Date.now() - shared.at < Math.max(maxAge, 0)) {
+        data = shared.data;
+      } else {
+        const r = await fetch('https://api.github.com/copilot_internal/user', {
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'copilot-usage-bars' },
+        });
+        if (r.status === 401 || r.status === 403) {
+          authRejected = true;
+          await context.globalState.update('lastFetch', undefined);
+          out.appendLine(`copilot_internal/user returned HTTP ${r.status}; sign-in needed`);
+          showSignIn(
+            `GitHub rejected the sign-in (HTTP ${r.status}). Click to sign in again, with the account that has Copilot.`
+          );
+          return;
+        }
+        if (!r.ok) throw new Error(`copilot_internal/user returned HTTP ${r.status}`);
+        data = await r.json();
+        await context.globalState.update('lastFetch', { at: Date.now(), data });
+        out.appendLine(
+          `${new Date().toISOString()} ${JSON.stringify({
+            copilot_plan: data.copilot_plan,
+            token_based_billing: data.token_based_billing,
+            quota_reset_date: data.quota_reset_date,
+            quota_snapshots: data.quota_snapshots,
+          })}`
         );
-        return;
       }
-      if (!r.ok) throw new Error(`copilot_internal/user returned HTTP ${r.status}`);
       authRejected = false;
-      const data = await r.json();
-      out.appendLine(
-        `${new Date().toISOString()} ${JSON.stringify({
-          copilot_plan: data.copilot_plan,
-          token_based_billing: data.token_based_billing,
-          quota_reset_date: data.quota_reset_date,
-          quota_snapshots: data.quota_snapshots,
-        })}`
-      );
 
       const [key, snap] = pickSnapshot(data);
       if (!snap || snap.unlimited) {
@@ -432,7 +431,7 @@ function activate(context) {
     const { remaining, unit, resetDate } = latest;
     const now = new Date();
     const base = context.globalState.get('dayBaseline');
-    if (!base || base.date !== ymd(now)) return refresh(false);
+    if (!base || base.date !== ymd(now)) return refresh();
     await pruneDaysOff();
     const cal = await workCalendar();
     const daysLeft = workingDaysLeft(now, cal, resetDate);
@@ -456,31 +455,32 @@ function activate(context) {
   }
 
   context.subscriptions.push(
-    vscode.commands.registerCommand('copilotUsageBars.refresh', () => refresh(false)),
-    vscode.commands.registerCommand('copilotUsageBars.signIn', () => refresh(true)),
+    vscode.commands.registerCommand('copilotUsageBars.refresh', () => refresh({ maxAge: MIN_REFRESH_MS })),
+    vscode.commands.registerCommand('copilotUsageBars.signIn', () => refresh({ interactive: true, maxAge: 0 })),
     vscode.commands.registerCommand('copilotUsageBars.showLog', () => out.show()),
     vscode.commands.registerCommand('copilotUsageBars.addDaysOff', addDaysOff),
     vscode.commands.registerCommand('copilotUsageBars.removeDaysOff', removeDaysOff),
     vscode.commands.registerCommand('copilotUsageBars.openCalendar', openCalendar),
+    // Picks up readings fetched by other windows while this one was in the background.
     vscode.window.onDidChangeWindowState((s) => {
-      if (s.focused && Date.now() - lastRun > 60_000) refresh(false);
+      if (s.focused) refresh();
     }),
     vscode.authentication.onDidChangeSessions((e) => {
       if (e.provider.id !== 'github') return;
       authRejected = false;
-      refresh(false);
+      refresh({ maxAge: MIN_REFRESH_MS });
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('copilotUsageBars.alignment') || e.affectsConfiguration('copilotUsageBars.priority')) createItems();
       else if (CALENDAR_KEYS.some((k) => e.affectsConfiguration(`copilotUsageBars.${k}`))) renderDay();
-      else if (e.affectsConfiguration('copilotUsageBars')) refresh(false);
+      else if (e.affectsConfiguration('copilotUsageBars')) refresh();
     })
   );
 
-  const timer = setInterval(() => refresh(false), Math.max(1, cfg().get('refreshMinutes')) * 60_000);
+  const timer = setInterval(() => refresh(), refreshMs());
   context.subscriptions.push({ dispose: () => clearInterval(timer) });
 
-  refresh(false);
+  refresh();
 }
 
 function deactivate() {}

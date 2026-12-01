@@ -50,7 +50,9 @@ All are in the Command Palette under **Copilot Usage Bars**:
 | `copilotUsageBars.extraDaysOff` | `[]` | Days off, edited by the days off commands. Past entries are removed automatically |
 | `copilotUsageBars.extraWorkingDays` | `[]` | Rest days or bank holidays you are working, toggled from the calendar. Past entries are removed automatically |
 
-Usage also refreshes when the window regains focus or settings change, at most once a minute.
+Open windows share one reading, so GitHub is called about once per interval however many windows are open.
+Clicking a bar fetches a new reading if the shared one is over a minute old; focusing a window picks up
+readings fetched by other windows.
 
 ## Privacy and limitations
 
@@ -59,7 +61,6 @@ Usage also refreshes when the window regains focus or settings change, at most o
 - Bank holidays are fetched from `https://www.gov.uk/bank-holidays.json` and cached for a week.
 - The daily baseline is the last reading from an earlier day, so usage between your last reading one day
   and your first the next (e.g. over a weekend) counts towards the next day.
-- Each VS Code window polls separately.
 
 ## Development
 
