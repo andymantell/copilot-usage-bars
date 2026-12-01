@@ -4,7 +4,6 @@ Outstanding review items. The extension is shared as a `.vsix` from this reposit
 
 ## Correctness improvements
 
-16. **Setting scope.** Pruning and calendar toggles write only to user (Global) settings, so `extraDaysOff` entries in workspace settings are never pruned. Mark `extraDaysOff` and `bankHolidayRegion` as `"scope": "application"`.
 17. **Noisy log.** The full quota snapshot is logged on every poll, indefinitely. Use `createOutputChannel(name, { log: true })` and log the snapshot at debug level.
 
 ## Code quality

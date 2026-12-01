@@ -50,18 +50,21 @@
           "description": "Key in quota_snapshots to track. Falls back to the first limited non-chat/completions snapshot if absent. See the log for available keys."
         },
         "copilotUsageBars.bankHolidayRegion": {
+          "scope": "application",
           "type": "string",
           "enum": ["england-and-wales", "scotland", "northern-ireland"],
           "default": "england-and-wales",
           "description": "UK region whose bank holidays are excluded from working days."
         },
         "copilotUsageBars.extraDaysOff": {
+          "scope": "application",
           "type": "array",
           "items": { "type": "string" },
           "default": [],
           "description": "Extra days off excluded from working days. Each entry is YYYY-MM-DD or START/END (YYYY-MM-DD/YYYY-MM-DD). Edited via the Add/Remove Days Off commands."
         },
         "copilotUsageBars.workingDays": {
+          "scope": "application",
           "type": "array",
           "items": { "type": "string", "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] },
           "uniqueItems": true,
@@ -70,6 +73,7 @@
           "description": "Your standard working week. Set by clicking weekday headings in the Days Off Calendar."
         },
         "copilotUsageBars.extraWorkingDays": {
+          "scope": "application",
           "type": "array",
           "items": { "type": "string" },
           "default": [],
