@@ -1,6 +1,4 @@
 const vscode = require('vscode');
-const fs = require('fs');
-const path = require('path');
 const { randomBytes } = require('crypto');
 const { calendarHtml } = require('./calendarHtml');
 
@@ -337,20 +335,6 @@ function activate(context) {
       if (e.affectsConfiguration('copilotUsageBars')) refresh(false);
     })
   );
-
-  // VS Code rewrites a chat's transcript under chatSessions/ after each turn; refresh once writes settle.
-  const storageRoot = path.join(path.dirname(path.dirname(context.globalStorageUri.fsPath)), 'workspaceStorage');
-  let settle;
-  try {
-    const watcher = fs.watch(storageRoot, { recursive: true }, (_evt, file) => {
-      if (!file || !String(file).includes('chatSessions')) return;
-      clearTimeout(settle);
-      settle = setTimeout(() => refresh(false), 8_000);
-    });
-    context.subscriptions.push({ dispose: () => { watcher.close(); clearTimeout(settle); } });
-  } catch (e) {
-    out.appendLine(`chat activity watch failed: ${e.message}`);
-  }
 
   const timer = setInterval(() => refresh(false), Math.max(1, cfg().get('refreshMinutes')) * 60_000);
   context.subscriptions.push({ dispose: () => clearInterval(timer) });

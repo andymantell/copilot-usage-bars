@@ -4,7 +4,7 @@ Code review of the extension ahead of publishing to the VS Code Marketplace, wit
 
 ## Must fix before publishing
 
-1. **Remote workspaces.** There is no `extensionKind`, so under Remote SSH, WSL or Codespaces the extension runs on the remote host. The `chatSessions` watch, which is derived from `globalStorageUri`, then points at the wrong machine. Add `"extensionKind": ["ui"]`.
+1. **Remote workspaces.** There is no `extensionKind`, so under Remote SSH, WSL or Codespaces the extension runs on the remote host. This mattered for the `chatSessions` watch, which has since been removed; check whether anything else still needs `"extensionKind": ["ui"]`.
 2. **Forced status bar position.** Priority `100001` grabs the far left of the right-hand status bar group for every user. Use a normal priority, and optionally add alignment and priority settings.
 3. **UK-only bank holidays.** Bank holidays always come from gov.uk and cannot be turned off. Add a `none` option and make it the default, or support other countries. Make the weekend days configurable.
 4. **Hard-coded locale.** Number formatting (`fmt`) and the calendar use `'en-GB'`, and weeks always start on Monday. Use the user's locale.
@@ -19,7 +19,7 @@ Code review of the extension ahead of publishing to the VS Code Marketplace, wit
 10. **Month end and quota reset date.** `workingDaysLeft` counts to the end of the calendar month. It should count to the day before `quota_reset_date`. This account resets on the 1st; personal plans may reset on another day, which is not yet verified.
 11. **Weekend usage counted against Monday.** The baseline uses the last reading from any earlier date, so usage between Friday's last reading and Monday's first lands on Monday. This is probably acceptable, but document it in the README or tooltip.
 12. **Multiple windows.** Each VS Code window runs its own instance: separate polling, a separate watcher, and separate `globalState` writes. N windows means N API calls per interval. Coordinate between windows, for example by polling only from the focused window or sharing the last fetch time through `globalState`.
-13. **Chat activity watch.** It watches all of `workspaceStorage` recursively. Other extensions write there constantly, recursive watches on Linux use inotify handles, and it depends on an undocumented VS Code storage layout. Make it a setting that is off by default, or remove it now that the scheduled poll covers the gap.
+13. **Chat activity watch.** Done: removed. GitHub's usage data lags too far behind chat activity for it to help, so the scheduled poll is used instead.
 14. **`refreshMinutes` needs a reload.** Restart the interval when the setting changes.
 15. **Duplicate focus cooldown.** The `> 60_000` check in `onDidChangeWindowState` repeats `MIN_REFRESH_MS`. Remove it.
 16. **Setting scope.** Pruning and calendar toggles write only to user (Global) settings, so `extraDaysOff` entries in workspace settings are never pruned. Mark `extraDaysOff` and `bankHolidayRegion` as `"scope": "application"`.

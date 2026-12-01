@@ -45,8 +45,7 @@ All are in the Command Palette under **Copilot Usage Bars**:
 | `copilotUsageBars.extraDaysOff` | `[]` | Days off, edited by the days off commands. Past entries are removed automatically |
 | `copilotUsageBars.githubScopes` | `["user:email"]` | OAuth scopes requested at sign-in |
 
-Usage also refreshes when the window regains focus, when settings change, and shortly after a Copilot
-chat turn, at most once a minute.
+Usage also refreshes when the window regains focus or settings change, at most once a minute.
 
 ## Privacy and limitations
 
