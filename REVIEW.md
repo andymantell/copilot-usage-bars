@@ -2,10 +2,6 @@
 
 Outstanding review items. The extension is shared as a `.vsix` from this repository's GitHub releases, not published to the Marketplace. Items are removed once implemented.
 
-## Correctness improvements
-
-17. **Noisy log.** The full quota snapshot is logged on every poll, indefinitely. Use `createOutputChannel(name, { log: true })` and log the snapshot at debug level.
-
 ## Code quality
 
 18. **Tests.** Move the pure helpers (`workingDaysLeft`, `expandEntry`, the range merging in `toggleDay`, `bar`, `pastel`) into their own module and unit test them with `node --test`. The range merging and the month-end and reset-date edge cases carry the most risk.

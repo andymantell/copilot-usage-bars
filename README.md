@@ -35,7 +35,7 @@ All are in the Command Palette under **Copilot Usage Bars**:
 | Days Off Calendar | Set your standard working week, book days off, and mark rest days or bank holidays you are working |
 | Add Days Off | Add a day (`YYYY-MM-DD`) or range (`YYYY-MM-DD/YYYY-MM-DD`) |
 | Remove Days Off | Remove registered days off |
-| Show Log | Open the output log, including the raw quota response |
+| Show Log | Open the output log. Set its level to Debug (gear icon in the Output panel) to include the raw quota response |
 
 ## Settings
 

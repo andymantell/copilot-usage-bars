@@ -84,7 +84,7 @@ function expandEntry(entry) {
 
 function activate(context) {
   const cfg = () => vscode.workspace.getConfiguration('copilotUsageBars');
-  const out = vscode.window.createOutputChannel('Copilot Usage Bars');
+  const out = vscode.window.createOutputChannel('Copilot Usage Bars', { log: true });
 
   let monthItem;
   let dayItem;
@@ -118,6 +118,7 @@ function activate(context) {
   let busy = false;
   let latest;
   let authRejected = false;
+  let loggedQuotas;
 
   async function bankHolidays() {
     const region = cfg().get('bankHolidayRegion');
@@ -132,7 +133,7 @@ function activate(context) {
         data = { at: Date.now(), byRegion };
         await context.globalState.update('bankHolidays', data);
       } catch (e) {
-        out.appendLine(`bank holiday fetch failed: ${e.message}${data ? ' (using stale cache)' : ''}`);
+        out.warn(`bank holiday fetch failed: ${e.message}${data ? ' (using stale cache)' : ''}`);
       }
     }
     return data?.byRegion?.[region] ?? [];
@@ -288,7 +289,7 @@ function activate(context) {
       return session?.accessToken;
     } catch (e) {
       // Thrown when the user cancels the sign-in prompt.
-      out.appendLine(`sign-in failed: ${e.message}`);
+      out.warn(`sign-in failed: ${e.message}`);
       return undefined;
     }
   }
@@ -349,7 +350,7 @@ function activate(context) {
         if (r.status === 401 || r.status === 403) {
           authRejected = true;
           await context.globalState.update('lastFetch', undefined);
-          out.appendLine(`copilot_internal/user returned HTTP ${r.status}; sign-in needed`);
+          out.warn(`copilot_internal/user returned HTTP ${r.status}; sign-in needed`);
           showSignIn(
             `GitHub rejected the sign-in (HTTP ${r.status}). Click to sign in again, with the account that has Copilot.`
           );
@@ -358,8 +359,8 @@ function activate(context) {
         if (!r.ok) throw new Error(`copilot_internal/user returned HTTP ${r.status}`);
         data = await r.json();
         await context.globalState.update('lastFetch', { at: Date.now(), data });
-        out.appendLine(
-          `${new Date().toISOString()} ${JSON.stringify({
+        out.debug(
+          `quota response ${JSON.stringify({
             copilot_plan: data.copilot_plan,
             token_based_billing: data.token_based_billing,
             quota_reset_date: data.quota_reset_date,
@@ -367,6 +368,9 @@ function activate(context) {
           })}`
         );
       }
+      // Logged once per change at info level, so the available quotaKey values are visible without debug logging.
+      const quotas = `plan ${data.copilot_plan ?? 'unknown'}, quotas: ${Object.keys(data.quota_snapshots ?? {}).join(', ') || 'none'}`;
+      if (quotas !== loggedQuotas) out.info((loggedQuotas = quotas));
       authRejected = false;
 
       const [key, snap] = pickSnapshot(data);
@@ -418,7 +422,7 @@ function activate(context) {
       latest = { remaining, unit, resetDate: data.quota_reset_date };
       await renderDay();
     } catch (e) {
-      out.appendLine(`refresh failed: ${e.stack ?? e.message}`);
+      out.error(e);
       showMessage('$(warning) Copilot usage', `${e.message}\n\nSee "Copilot Usage Bars: Show Log"`);
     } finally {
       busy = false;
