@@ -437,7 +437,7 @@ function activate(context) {
       `**Daily limit**\n\n${fmt(usedToday)}${unit} used today of a ${fmt(budget)}${unit} budget\n\n` +
         `Start-of-day remaining ${fmt(base.remaining)}${unit} / ${daysLeft} working day${daysLeft === 1 ? '' : 's'} left` +
         `${workingToday ? ' (incl. today)' : ' (today is a rest day)'}\n\n` +
-        `Baseline is the first reading seen each day, so usage before VS Code started is not counted.`
+        `Today starts from the last reading before today, so usage while VS Code was closed (e.g. over a weekend) counts towards today.`
     );
     dayItem.backgroundColor = frac > 1 ? new vscode.ThemeColor('statusBarItem.errorBackground') : undefined;
     // Over budget: drop the pastel so the theme's error foreground stays legible.
