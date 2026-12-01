@@ -16,17 +16,23 @@ function ymd(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function isWorkingDay(d, holidays) {
-  const dow = d.getDay();
-  return dow !== 0 && dow !== 6 && !holidays.has(ymd(d));
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const CALENDAR_KEYS = ['workingDays', 'extraDaysOff', 'extraWorkingDays', 'bankHolidayRegion'];
+
+// cal: { workingDays: Set<'mon'..>, bank: Set<date>, extraWorking: Set<date>, extraOff: Set<date> }
+function isWorkingDay(d, cal) {
+  const k = ymd(d);
+  if (cal.extraOff.has(k)) return false;
+  if (cal.extraWorking.has(k)) return true;
+  return cal.workingDays.has(WEEKDAYS[d.getDay()]) && !cal.bank.has(k);
 }
 
 // Counts today if it is a working day.
-function workingDaysLeft(now, holidays) {
+function workingDaysLeft(now, cal) {
   const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
   let n = 0;
   for (let d = new Date(now.getFullYear(), now.getMonth(), now.getDate()); d <= end; d.setDate(d.getDate() + 1)) {
-    if (isWorkingDay(d, holidays)) n++;
+    if (isWorkingDay(d, cal)) n++;
   }
   return n;
 }
@@ -102,6 +108,7 @@ function activate(context) {
   let busy = false;
   let lastRun = 0;
   let pending;
+  let latest;
   context.subscriptions.push({ dispose: () => clearTimeout(pending) });
 
   async function bankHolidays() {
@@ -127,13 +134,21 @@ function activate(context) {
     return (cfg().get('extraDaysOff') ?? []).flatMap(expandEntry);
   }
 
-  function workedBankHolidays() {
-    return (cfg().get('workedBankHolidays') ?? []).filter((d) => parseDate(d));
+  function extraWorkingDays() {
+    return (cfg().get('extraWorkingDays') ?? []).filter((d) => parseDate(d));
   }
 
-  async function holidaySet() {
-    const worked = new Set(workedBankHolidays());
-    return new Set([...(await bankHolidays()).filter((d) => !worked.has(d)), ...extraOffDays()]);
+  function workingWeekdays() {
+    return (cfg().get('workingDays') ?? []).filter((d) => WEEKDAYS.includes(d));
+  }
+
+  async function workCalendar() {
+    return {
+      workingDays: new Set(workingWeekdays()),
+      bank: new Set(await bankHolidays()),
+      extraWorking: new Set(extraWorkingDays()),
+      extraOff: new Set(extraOffDays()),
+    };
   }
 
   async function setExtraOffDays(days) {
@@ -151,22 +166,35 @@ function activate(context) {
   }
 
   async function toggleDay(date) {
-    if (!parseDate(date) || date < ymd(new Date())) return;
-    const extra = new Set(extraOffDays());
-    if ((await bankHolidays()).includes(date)) {
-      const worked = new Set(workedBankHolidays());
-      if (worked.has(date) && !extra.has(date)) {
-        worked.delete(date);
-      } else {
-        worked.add(date);
-        // An extra day off on the same date would keep it off, so clear that too.
-        if (extra.delete(date)) await setExtraOffDays(extra);
+    const d = parseDate(date);
+    if (!d || date < ymd(new Date())) return;
+    const cal = await workCalendar();
+    // Off by default: not in the standard week, or a bank holiday.
+    const defaultOff = !cal.workingDays.has(WEEKDAYS[d.getDay()]) || cal.bank.has(date);
+    let offChanged = false;
+    if (isWorkingDay(d, cal)) {
+      if (defaultOff) cal.extraWorking.delete(date);
+      else {
+        cal.extraOff.add(date);
+        offChanged = true;
       }
-      await cfg().update('workedBankHolidays', [...worked].sort(), vscode.ConfigurationTarget.Global);
-      return;
+    } else {
+      offChanged = cal.extraOff.delete(date);
+      // A booked day off on a day that is off anyway reverts to the default first.
+      if (defaultOff && !offChanged) cal.extraWorking.add(date);
     }
-    if (!extra.delete(date)) extra.add(date);
-    await setExtraOffDays(extra);
+    // Overrides that now match the default are redundant.
+    if (!defaultOff) cal.extraWorking.delete(date);
+    if (offChanged) await setExtraOffDays(cal.extraOff);
+    await cfg().update('extraWorkingDays', [...cal.extraWorking].sort(), vscode.ConfigurationTarget.Global);
+  }
+
+  async function toggleWeekday(day) {
+    if (!WEEKDAYS.includes(day)) return;
+    const days = new Set(workingWeekdays());
+    if (!days.delete(day)) days.add(day);
+    if (!days.size) return;
+    await cfg().update('workingDays', WEEKDAYS.filter((w) => days.has(w)), vscode.ConfigurationTarget.Global);
   }
 
   let calendarPanel;
@@ -182,16 +210,18 @@ function activate(context) {
       panel.webview.postMessage({
         type: 'state',
         today: ymd(new Date()),
+        workingDays: workingWeekdays(),
         bank: await bankHolidays(),
-        worked: workedBankHolidays(),
+        extraWorking: extraWorkingDays(),
         off: extraOffDays(),
       });
     const cfgSub = vscode.workspace.onDidChangeConfiguration((e) => {
-      if (['extraDaysOff', 'workedBankHolidays', 'bankHolidayRegion'].some((k) => e.affectsConfiguration(`copilotUsageBars.${k}`))) post();
+      if (CALENDAR_KEYS.some((k) => e.affectsConfiguration(`copilotUsageBars.${k}`))) post();
     });
     panel.webview.onDidReceiveMessage((m) => {
       if (m.type === 'ready') post();
       else if (m.type === 'toggle') toggleDay(m.date);
+      else if (m.type === 'toggleWeekday') toggleWeekday(m.day);
     });
     panel.onDidDispose(() => {
       cfgSub.dispose();
@@ -210,10 +240,10 @@ function activate(context) {
     if (kept.length !== list.length) {
       await cfg().update('extraDaysOff', kept, vscode.ConfigurationTarget.Global);
     }
-    const worked = cfg().get('workedBankHolidays') ?? [];
+    const worked = cfg().get('extraWorkingDays') ?? [];
     const keptWorked = worked.filter((d) => !parseDate(d) || d >= today);
     if (keptWorked.length !== worked.length) {
-      await cfg().update('workedBankHolidays', keptWorked, vscode.ConfigurationTarget.Global);
+      await cfg().update('extraWorkingDays', keptWorked, vscode.ConfigurationTarget.Global);
     }
   }
 
@@ -269,6 +299,7 @@ function activate(context) {
     }
     monthItem.show();
     dayVisible = false;
+    latest = undefined;
     dayItem.hide();
   }
 
@@ -344,32 +375,43 @@ function activate(context) {
         await context.globalState.update('dayBaseline', base);
       }
       await context.globalState.update('lastReading', { date: today, remaining });
-      await pruneDaysOff();
-      const holidays = await holidaySet();
-      const daysLeft = workingDaysLeft(now, holidays);
-      const workingToday = isWorkingDay(now, holidays);
-      const budget = Math.max(base.remaining, 0) / Math.max(daysLeft, 1);
-      const usedToday = Math.max(0, base.remaining - remaining);
-      const frac = budget > 0 ? usedToday / budget : usedToday > 0 ? 1 : 0;
-
-      dayItem.text = `Daily limit ${bar(frac)} ${Math.round(frac * 100)}% (${fmt(usedToday)}${unit} / ${fmt(budget)}${unit})`;
-      dayItem.tooltip = new vscode.MarkdownString(
-        `**Daily limit**\n\n${fmt(usedToday)}${unit} used today of a ${fmt(budget)}${unit} budget\n\n` +
-          `Start-of-day remaining ${fmt(base.remaining)}${unit} / ${daysLeft} working day${daysLeft === 1 ? '' : 's'} left` +
-          `${workingToday ? ' (incl. today)' : ' (today is a rest day)'}\n\n` +
-          `Baseline is the first reading seen each day, so usage before VS Code started is not counted.`
-      );
-      dayItem.backgroundColor = frac > 1 ? new vscode.ThemeColor('statusBarItem.errorBackground') : undefined;
-      // Over budget: drop the pastel so the theme's error foreground stays legible.
-      dayItem.color = frac > 1 ? undefined : pastel(frac);
-      dayVisible = true;
-      dayItem.show();
+      latest = { remaining, unit };
+      await renderDay();
     } catch (e) {
       out.appendLine(`refresh failed: ${e.stack ?? e.message}`);
       showError('$(warning) Copilot usage', `${e.message}\n\nSee "Copilot Usage Bars: Show Log"`);
     } finally {
       busy = false;
     }
+  }
+
+  // Recomputes the daily bar from the last reading, so working pattern changes show without waiting for the API cooldown.
+  async function renderDay() {
+    if (!latest) return;
+    const { remaining, unit } = latest;
+    const now = new Date();
+    const base = context.globalState.get('dayBaseline');
+    if (!base || base.date !== ymd(now)) return refresh(false);
+    await pruneDaysOff();
+    const cal = await workCalendar();
+    const daysLeft = workingDaysLeft(now, cal);
+    const workingToday = isWorkingDay(now, cal);
+    const budget = Math.max(base.remaining, 0) / Math.max(daysLeft, 1);
+    const usedToday = Math.max(0, base.remaining - remaining);
+    const frac = budget > 0 ? usedToday / budget : usedToday > 0 ? 1 : 0;
+
+    dayItem.text = `Daily limit ${bar(frac)} ${Math.round(frac * 100)}% (${fmt(usedToday)}${unit} / ${fmt(budget)}${unit})`;
+    dayItem.tooltip = new vscode.MarkdownString(
+      `**Daily limit**\n\n${fmt(usedToday)}${unit} used today of a ${fmt(budget)}${unit} budget\n\n` +
+        `Start-of-day remaining ${fmt(base.remaining)}${unit} / ${daysLeft} working day${daysLeft === 1 ? '' : 's'} left` +
+        `${workingToday ? ' (incl. today)' : ' (today is a rest day)'}\n\n` +
+        `Baseline is the first reading seen each day, so usage before VS Code started is not counted.`
+    );
+    dayItem.backgroundColor = frac > 1 ? new vscode.ThemeColor('statusBarItem.errorBackground') : undefined;
+    // Over budget: drop the pastel so the theme's error foreground stays legible.
+    dayItem.color = frac > 1 ? undefined : pastel(frac);
+    dayVisible = true;
+    dayItem.show();
   }
 
   context.subscriptions.push(
@@ -384,6 +426,7 @@ function activate(context) {
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('copilotUsageBars.alignment') || e.affectsConfiguration('copilotUsageBars.priority')) createItems();
+      else if (CALENDAR_KEYS.some((k) => e.affectsConfiguration(`copilotUsageBars.${k}`))) renderDay();
       else if (e.affectsConfiguration('copilotUsageBars')) refresh(false);
     })
   );

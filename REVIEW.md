@@ -6,7 +6,7 @@ Code review of the extension ahead of publishing to the VS Code Marketplace, wit
 
 1. **Remote workspaces.** Done: `"extensionKind": ["ui", "workspace"]`. Without it the extension defaults to running on the remote host, so a `.vsix` installed locally would not run in Remote SSH, WSL or Dev Container windows until installed there too. `workspace` stays as a fallback for browser-based Codespaces, where there is no local extension host.
 2. **Forced status bar position.** Done: `copilotUsageBars.alignment` (default `right`) and `copilotUsageBars.priority` (default `0`) settings replace the hard-coded priority `100001`. Changes apply without a reload.
-3. **UK-only bank holidays.** Partly done: UK bank holidays stay on by default, but any one can be marked as worked from the Days Off Calendar (stored in `copilotUsageBars.workedBankHolidays`). Still open: other countries, and configurable weekend days.
+3. **UK-only bank holidays.** Partly done: the standard working week is configurable (`copilotUsageBars.workingDays`), and any rest day or bank holiday can be marked as worked (`copilotUsageBars.extraWorkingDays`), both from the Days Off Calendar. UK bank holidays stay on by default. Still open: other countries.
 4. **Hard-coded locale.** Number formatting (`fmt`) and the calendar use `'en-GB'`, and weeks always start on Monday. Use the user's locale.
 5. **`githubScopes` setting.** Users can break sign-in with this setting. Hard-code the scope and remove the setting.
 6. **No `fetch` timeout.** A hung request leaves `busy = true` and blocks every later refresh. Add `signal: AbortSignal.timeout(15_000)`.

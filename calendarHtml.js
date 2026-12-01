@@ -9,24 +9,29 @@ function calendarHtml(nonce) {
   .nav { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
   #title { min-width: 11em; text-align: center; font-size: 1.2em; }
   #grid { display: grid; grid-template-columns: repeat(7, 3em); gap: 4px; }
-  .h { text-align: center; opacity: 0.6; font-size: 0.85em; }
   button { font: inherit; color: inherit; background: var(--vscode-button-secondaryBackground); border: 1px solid transparent; border-radius: 4px; padding: 6px 0; cursor: pointer; }
   button:hover:not(:disabled) { background: var(--vscode-button-secondaryHoverBackground); }
   button:disabled { cursor: default; opacity: 0.4; }
-  #grid button.off { background: var(--vscode-button-background); color: var(--vscode-button-foreground); opacity: 1; }
-  #grid button.weekend { background: transparent; }
+  #grid button.h { font-size: 0.85em; padding: 3px 0; }
+  #grid button.h.rest, #grid button.rest { background: transparent; opacity: 0.3; }
+  #grid button.rest:hover:not(:disabled) { opacity: 0.7; }
+  #grid button.rest:disabled { opacity: 0.15; }
+  #grid button.off { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
   #grid button.bank { background: var(--vscode-charts-purple); color: var(--vscode-button-foreground); }
-  #grid button.bank.worked { background: var(--vscode-button-secondaryBackground); color: inherit; border: 1px dashed var(--vscode-charts-purple); }
+  #grid button.extra { border: 1px dashed var(--vscode-foreground); }
+  #grid button.extra.on-bank { border-color: var(--vscode-charts-purple); }
   #grid button.today { border: 1px solid var(--vscode-focusBorder); }
   .key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 14px; font-size: 0.85em; }
   .key span { display: inline-flex; align-items: center; gap: 6px; }
   .swatch { display: inline-block; width: 1.2em; height: 1.2em; border-radius: 3px; border: 1px solid transparent; box-sizing: border-box; }
   .swatch.work { background: var(--vscode-button-secondaryBackground); }
+  .swatch.rest { border-color: var(--vscode-foreground); opacity: 0.3; }
   .swatch.off { background: var(--vscode-button-background); }
   .swatch.bank { background: var(--vscode-charts-purple); }
-  .swatch.worked { background: var(--vscode-button-secondaryBackground); border: 1px dashed var(--vscode-charts-purple); }
+  .swatch.extra { background: var(--vscode-button-secondaryBackground); border: 1px dashed var(--vscode-foreground); }
   .swatch.today { border-color: var(--vscode-focusBorder); }
-  .legend { margin-top: 10px; opacity: 0.7; font-size: 0.85em; }
+  .legend { margin-top: 10px; opacity: 0.7; font-size: 0.85em; max-width: 40em; }
+  .legend p { margin: 4px 0; }
 </style>
 </head>
 <body>
@@ -39,15 +44,19 @@ function calendarHtml(nonce) {
   <div id="grid"></div>
   <div class="key">
     <span><i class="swatch work"></i>Working day</span>
+    <span><i class="swatch rest"></i>Rest day</span>
     <span><i class="swatch off"></i>Day off</span>
-    <span><i class="swatch bank"></i>Bank holiday (day off)</span>
-    <span><i class="swatch worked"></i>Bank holiday you are working</span>
+    <span><i class="swatch bank"></i>Bank holiday</span>
+    <span><i class="swatch extra"></i>Working on a rest day or bank holiday</span>
     <span><i class="swatch today"></i>Today</span>
   </div>
-  <div class="legend">Click a working day to mark it as a day off. Bank holidays count as days off; click one to mark it as worked if you are working it, and click again to undo. Weekends and past days are not selectable.</div>
+  <div class="legend">
+    <p>Click a weekday heading to set your standard working week.</p>
+    <p>Click a date to switch it between working and off: book leave, or mark a rest day or bank holiday you are working. Click again to undo. Past days can't be changed.</p>
+  </div>
 <script nonce="${nonce}">
   const api = acquireVsCodeApi();
-  let st = { today: '', bank: new Set(), worked: new Set(), off: new Set() };
+  let st = { today: '', workingDays: new Set(), bank: new Set(), extraWorking: new Set(), off: new Set() };
   let view = new Date();
   view.setDate(1);
   const pad = (n) => String(n).padStart(2, '0');
@@ -58,10 +67,14 @@ function calendarHtml(nonce) {
   function render() {
     title.textContent = view.toLocaleString('en-GB', { month: 'long', year: 'numeric' });
     grid.replaceChildren();
-    ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].forEach((n) => {
-      const h = document.createElement('div');
-      h.className = 'h';
-      h.textContent = n;
+    const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].forEach((day) => {
+      const h = document.createElement('button');
+      const working = st.workingDays.has(day);
+      h.className = 'h' + (working ? '' : ' rest');
+      h.textContent = day[0].toUpperCase() + day.slice(1);
+      h.title = working ? 'Working day - click to make it a rest day' : 'Rest day - click to make it a working day';
+      h.onclick = () => api.postMessage({ type: 'toggleWeekday', day });
       grid.appendChild(h);
     });
     const lead = (view.getDay() + 6) % 7;
@@ -70,21 +83,26 @@ function calendarHtml(nonce) {
     for (let n = 1; n <= count; n++) {
       const d = new Date(view.getFullYear(), view.getMonth(), n);
       const k = key(d);
-      const weekend = d.getDay() === 0 || d.getDay() === 6;
-      const bank = !weekend && st.bank.has(k);
-      const off = st.off.has(k);
+      const rest = !st.workingDays.has(WEEKDAYS[d.getDay()]);
+      const bank = st.bank.has(k);
       const b = document.createElement('button');
       b.textContent = n;
-      if (weekend) b.classList.add('weekend');
-      if (off) b.classList.add('off');
-      else if (bank) {
-        const worked = st.worked.has(k);
+      if (st.off.has(k)) {
+        b.classList.add('off');
+        b.title = 'Day off';
+      } else if ((rest || bank) && st.extraWorking.has(k)) {
+        b.classList.add('extra');
+        if (bank) b.classList.add('on-bank');
+        b.title = (bank ? 'Bank holiday' : 'Rest day') + ', working';
+      } else if (bank) {
         b.classList.add('bank');
-        if (worked) b.classList.add('worked');
-        b.title = worked ? 'Bank holiday (working) - click to make it a day off' : 'Bank holiday - click if you are working it';
+        b.title = 'Bank holiday';
+      } else if (rest) {
+        b.classList.add('rest');
+        b.title = 'Rest day';
       }
       if (k === st.today) b.classList.add('today');
-      if (weekend || k < st.today) b.disabled = true;
+      if (k < st.today) b.disabled = true;
       else b.onclick = () => api.postMessage({ type: 'toggle', date: k });
       grid.appendChild(b);
     }
@@ -96,7 +114,7 @@ function calendarHtml(nonce) {
 
   window.addEventListener('message', (e) => {
     if (e.data.type !== 'state') return;
-    st = { today: e.data.today, bank: new Set(e.data.bank), worked: new Set(e.data.worked), off: new Set(e.data.off) };
+    st = { today: e.data.today, workingDays: new Set(e.data.workingDays), bank: new Set(e.data.bank), extraWorking: new Set(e.data.extraWorking), off: new Set(e.data.off) };
     render();
   });
   api.postMessage({ type: 'ready' });

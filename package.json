@@ -61,11 +61,19 @@
           "default": [],
           "description": "Extra days off excluded from working days. Each entry is YYYY-MM-DD or START/END (YYYY-MM-DD/YYYY-MM-DD). Edited via the Add/Remove Days Off commands."
         },
-        "copilotUsageBars.workedBankHolidays": {
+        "copilotUsageBars.workingDays": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] },
+          "uniqueItems": true,
+          "minItems": 1,
+          "default": ["mon", "tue", "wed", "thu", "fri"],
+          "description": "Your standard working week. Set by clicking weekday headings in the Days Off Calendar."
+        },
+        "copilotUsageBars.extraWorkingDays": {
           "type": "array",
           "items": { "type": "string" },
           "default": [],
-          "description": "Bank holidays (YYYY-MM-DD) you are working, so they count as working days. Toggled by clicking a bank holiday in the Days Off Calendar."
+          "description": "Dates (YYYY-MM-DD) you are working that would otherwise be off: bank holidays or days outside your standard week. Toggled from the Days Off Calendar."
         },
         "copilotUsageBars.githubScopes": {
           "type": "array",
