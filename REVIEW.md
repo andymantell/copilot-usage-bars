@@ -10,4 +10,3 @@ Outstanding review items. The extension is shared as a `.vsix` from this reposit
 
 - Add a `CHANGELOG.md` and an `icon` (128×128 PNG).
 - Add `repository` and `keywords`.
-- Add `"capabilities": { "untrustedWorkspaces": { "supported": true }, "virtualWorkspaces": true }`.
