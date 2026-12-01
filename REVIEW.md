@@ -4,7 +4,6 @@ Outstanding review items. The extension is shared as a `.vsix` from this reposit
 
 ## Code quality
 
-20. **Command titles.** Use the `"category": "Copilot Usage Bars"` field instead of prefixing every title.
 21. **Webview.** The CSP, nonce and message validation are good. Also add `localResourceRoots: []`.
 
 ## Naming

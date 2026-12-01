@@ -21,12 +21,12 @@
   "activationEvents": ["onStartupFinished"],
   "contributes": {
     "commands": [
-      { "command": "copilotUsageBars.refresh", "title": "Copilot Usage Bars: Refresh" },
-      { "command": "copilotUsageBars.signIn", "title": "Copilot Usage Bars: Sign in to GitHub" },
-      { "command": "copilotUsageBars.showLog", "title": "Copilot Usage Bars: Show Log" },
-      { "command": "copilotUsageBars.addDaysOff", "title": "Copilot Usage Bars: Add Days Off" },
-      { "command": "copilotUsageBars.removeDaysOff", "title": "Copilot Usage Bars: Remove Days Off" },
-      { "command": "copilotUsageBars.openCalendar", "title": "Copilot Usage Bars: Days Off Calendar" }
+      { "command": "copilotUsageBars.refresh", "title": "Refresh", "category": "Copilot Usage Bars" },
+      { "command": "copilotUsageBars.signIn", "title": "Sign in to GitHub", "category": "Copilot Usage Bars" },
+      { "command": "copilotUsageBars.showLog", "title": "Show Log", "category": "Copilot Usage Bars" },
+      { "command": "copilotUsageBars.addDaysOff", "title": "Add Days Off", "category": "Copilot Usage Bars" },
+      { "command": "copilotUsageBars.removeDaysOff", "title": "Remove Days Off", "category": "Copilot Usage Bars" },
+      { "command": "copilotUsageBars.openCalendar", "title": "Days Off Calendar", "category": "Copilot Usage Bars" }
     ],
     "configuration": {
       "title": "Copilot Usage Bars",
