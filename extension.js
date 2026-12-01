@@ -121,7 +121,10 @@ function activate(context) {
       calendarPanel.reveal();
       return;
     }
-    const panel = vscode.window.createWebviewPanel('copilotUsageBarsCalendar', 'Copilot Days Off', vscode.ViewColumn.Active, { enableScripts: true });
+    const panel = vscode.window.createWebviewPanel('copilotUsageBarsCalendar', 'Copilot Days Off', vscode.ViewColumn.Active, {
+      enableScripts: true,
+      localResourceRoots: [],
+    });
     calendarPanel = panel;
     panel.webview.html = calendarHtml(randomBytes(16).toString('hex'));
     const post = async () =>
