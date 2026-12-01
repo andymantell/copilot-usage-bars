@@ -69,17 +69,35 @@ function expandEntry(entry) {
 function activate(context) {
   const cfg = () => vscode.workspace.getConfiguration('copilotUsageBars');
   const out = vscode.window.createOutputChannel('Copilot Usage Bars');
-  const monthItem = vscode.window.createStatusBarItem('copilotUsageBars.month', vscode.StatusBarAlignment.Right, 100001);
-  const dayItem = vscode.window.createStatusBarItem('copilotUsageBars.day', vscode.StatusBarAlignment.Right, 100000);
-  monthItem.name = 'Copilot monthly usage';
-  dayItem.name = 'Copilot daily limit';
-  monthItem.command = dayItem.command = 'copilotUsageBars.refresh';
-  context.subscriptions.push(out, monthItem, dayItem);
 
-  monthItem.text = 'Monthly usage …';
-  dayItem.text = 'Daily limit …';
-  monthItem.show();
-  dayItem.show();
+  let monthItem;
+  let dayItem;
+  let dayVisible = true;
+  // Alignment and priority are fixed at creation, so position changes recreate the items, carrying their state over.
+  function createItems() {
+    const align = cfg().get('alignment') === 'left' ? vscode.StatusBarAlignment.Left : vscode.StatusBarAlignment.Right;
+    const priority = cfg().get('priority');
+    const prev = [monthItem, dayItem];
+    monthItem = vscode.window.createStatusBarItem('copilotUsageBars.month', align, priority);
+    // Higher priority sits further left on both sides; the fraction keeps the pair adjacent.
+    dayItem = vscode.window.createStatusBarItem('copilotUsageBars.day', align, priority - 0.001);
+    monthItem.name = 'Copilot monthly usage';
+    dayItem.name = 'Copilot daily limit';
+    monthItem.text = 'Monthly usage …';
+    dayItem.text = 'Daily limit …';
+    monthItem.command = dayItem.command = 'copilotUsageBars.refresh';
+    [monthItem, dayItem].forEach((it, i) => {
+      const old = prev[i];
+      if (old) {
+        for (const k of ['text', 'tooltip', 'color', 'backgroundColor', 'command']) it[k] = old[k];
+        old.dispose();
+      }
+    });
+    monthItem.show();
+    if (dayVisible) dayItem.show();
+  }
+  createItems();
+  context.subscriptions.push(out, { dispose: () => { monthItem.dispose(); dayItem.dispose(); } });
 
   let busy = false;
   let lastRun = 0;
@@ -219,6 +237,7 @@ function activate(context) {
       it.color = undefined;
     }
     monthItem.show();
+    dayVisible = false;
     dayItem.hide();
   }
 
@@ -312,6 +331,7 @@ function activate(context) {
       dayItem.backgroundColor = frac > 1 ? new vscode.ThemeColor('statusBarItem.errorBackground') : undefined;
       // Over budget: drop the pastel so the theme's error foreground stays legible.
       dayItem.color = frac > 1 ? undefined : pastel(frac);
+      dayVisible = true;
       dayItem.show();
     } catch (e) {
       out.appendLine(`refresh failed: ${e.stack ?? e.message}`);
@@ -332,7 +352,8 @@ function activate(context) {
       if (s.focused && Date.now() - lastRun > 60_000) refresh(false);
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration('copilotUsageBars')) refresh(false);
+      if (e.affectsConfiguration('copilotUsageBars.alignment') || e.affectsConfiguration('copilotUsageBars.priority')) createItems();
+      else if (e.affectsConfiguration('copilotUsageBars')) refresh(false);
     })
   );
 

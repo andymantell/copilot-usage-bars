@@ -1,11 +1,11 @@
 # Pre-publish review
 
-Code review of the extension ahead of publishing to the VS Code Marketplace, with required changes, suggested improvements, and the publishing steps. Nothing in this document has been implemented yet.
+Code review of the extension ahead of publishing to the VS Code Marketplace, with required changes, suggested improvements, and the publishing steps. Items marked "Done" have been implemented; the rest have not.
 
 ## Must fix before publishing
 
-1. **Remote workspaces.** There is no `extensionKind`, so under Remote SSH, WSL or Codespaces the extension runs on the remote host. This mattered for the `chatSessions` watch, which has since been removed; check whether anything else still needs `"extensionKind": ["ui"]`.
-2. **Forced status bar position.** Priority `100001` grabs the far left of the right-hand status bar group for every user. Use a normal priority, and optionally add alignment and priority settings.
+1. **Remote workspaces.** Done: `"extensionKind": ["ui", "workspace"]`. Without it the extension defaults to running on the remote host, so a `.vsix` installed locally would not run in Remote SSH, WSL or Dev Container windows until installed there too. `workspace` stays as a fallback for browser-based Codespaces, where there is no local extension host.
+2. **Forced status bar position.** Done: `copilotUsageBars.alignment` (default `right`) and `copilotUsageBars.priority` (default `0`) settings replace the hard-coded priority `100001`. Changes apply without a reload.
 3. **UK-only bank holidays.** Bank holidays always come from gov.uk and cannot be turned off. Add a `none` option and make it the default, or support other countries. Make the weekend days configurable.
 4. **Hard-coded locale.** Number formatting (`fmt`) and the calendar use `'en-GB'`, and weeks always start on Monday. Use the user's locale.
 5. **`githubScopes` setting.** Users can break sign-in with this setting. Hard-code the scope and remove the setting.

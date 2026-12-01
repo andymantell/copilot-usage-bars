@@ -6,6 +6,7 @@
   "publisher": "andymantell",
   "license": "MIT",
   "main": "./extension.js",
+  "extensionKind": ["ui", "workspace"],
   "files": [
     "extension.js",
     "calendarHtml.js",
@@ -26,6 +27,17 @@
     "configuration": {
       "title": "Copilot Usage Bars",
       "properties": {
+        "copilotUsageBars.alignment": {
+          "type": "string",
+          "enum": ["left", "right"],
+          "default": "right",
+          "description": "Side of the status bar to show the bars on."
+        },
+        "copilotUsageBars.priority": {
+          "type": "number",
+          "default": 0,
+          "markdownDescription": "Status bar priority. Higher values place the bars further left within their side. Use a large value (e.g. `100001`) to put them at the far left of the side."
+        },
         "copilotUsageBars.refreshMinutes": {
           "type": "number",
           "default": 5,

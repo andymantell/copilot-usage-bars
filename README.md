@@ -39,6 +39,8 @@ All are in the Command Palette under **Copilot Usage Bars**:
 
 | Setting | Default | Description |
 |---------|---------|-------------|
+| `copilotUsageBars.alignment` | `right` | Status bar side: `left` or `right` |
+| `copilotUsageBars.priority` | `0` | Position within that side; higher is further left |
 | `copilotUsageBars.refreshMinutes` | `5` | Poll interval. Needs a window reload to take effect |
 | `copilotUsageBars.quotaKey` | `premium_interactions` | Quota to track. Available keys are in the log |
 | `copilotUsageBars.bankHolidayRegion` | `england-and-wales` | Also `scotland` or `northern-ireland` |
