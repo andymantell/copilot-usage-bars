@@ -127,18 +127,19 @@ function activate(context) {
     return (cfg().get('extraDaysOff') ?? []).flatMap(expandEntry);
   }
 
-  async function holidaySet() {
-    return new Set([...(await bankHolidays()), ...extraOffDays()]);
+  function workedBankHolidays() {
+    return (cfg().get('workedBankHolidays') ?? []).filter((d) => parseDate(d));
   }
 
-  async function toggleDay(date) {
-    if (!parseDate(date) || date < ymd(new Date())) return;
-    const list = cfg().get('extraDaysOff') ?? [];
-    const invalid = list.filter((e) => !expandEntry(e).length);
-    const set = new Set(extraOffDays());
-    if (!set.delete(date)) set.add(date);
+  async function holidaySet() {
+    const worked = new Set(workedBankHolidays());
+    return new Set([...(await bankHolidays()).filter((d) => !worked.has(d)), ...extraOffDays()]);
+  }
+
+  async function setExtraOffDays(days) {
+    const invalid = (cfg().get('extraDaysOff') ?? []).filter((e) => !expandEntry(e).length);
     const ranges = [];
-    for (const d of [...set].sort()) {
+    for (const d of [...days].sort()) {
       const last = ranges[ranges.length - 1];
       const next = last && parseDate(last.end);
       if (next) next.setDate(next.getDate() + 1);
@@ -147,6 +148,25 @@ function activate(context) {
     }
     const entries = ranges.map((r) => (r.start === r.end ? r.start : `${r.start}/${r.end}`));
     await cfg().update('extraDaysOff', [...invalid, ...entries], vscode.ConfigurationTarget.Global);
+  }
+
+  async function toggleDay(date) {
+    if (!parseDate(date) || date < ymd(new Date())) return;
+    const extra = new Set(extraOffDays());
+    if ((await bankHolidays()).includes(date)) {
+      const worked = new Set(workedBankHolidays());
+      if (worked.has(date) && !extra.has(date)) {
+        worked.delete(date);
+      } else {
+        worked.add(date);
+        // An extra day off on the same date would keep it off, so clear that too.
+        if (extra.delete(date)) await setExtraOffDays(extra);
+      }
+      await cfg().update('workedBankHolidays', [...worked].sort(), vscode.ConfigurationTarget.Global);
+      return;
+    }
+    if (!extra.delete(date)) extra.add(date);
+    await setExtraOffDays(extra);
   }
 
   let calendarPanel;
@@ -159,9 +179,15 @@ function activate(context) {
     calendarPanel = panel;
     panel.webview.html = calendarHtml(randomBytes(16).toString('hex'));
     const post = async () =>
-      panel.webview.postMessage({ type: 'state', today: ymd(new Date()), bank: await bankHolidays(), off: extraOffDays() });
+      panel.webview.postMessage({
+        type: 'state',
+        today: ymd(new Date()),
+        bank: await bankHolidays(),
+        worked: workedBankHolidays(),
+        off: extraOffDays(),
+      });
     const cfgSub = vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration('copilotUsageBars.extraDaysOff')) post();
+      if (['extraDaysOff', 'workedBankHolidays', 'bankHolidayRegion'].some((k) => e.affectsConfiguration(`copilotUsageBars.${k}`))) post();
     });
     panel.webview.onDidReceiveMessage((m) => {
       if (m.type === 'ready') post();
@@ -183,6 +209,11 @@ function activate(context) {
     });
     if (kept.length !== list.length) {
       await cfg().update('extraDaysOff', kept, vscode.ConfigurationTarget.Global);
+    }
+    const worked = cfg().get('workedBankHolidays') ?? [];
+    const keptWorked = worked.filter((d) => !parseDate(d) || d >= today);
+    if (keptWorked.length !== worked.length) {
+      await cfg().update('workedBankHolidays', keptWorked, vscode.ConfigurationTarget.Global);
     }
   }
 

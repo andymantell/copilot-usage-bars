@@ -9,6 +9,7 @@ VS Code extension adding two status bar progress bars for GitHub Copilot premium
   error background once it is exceeded.
 
 Working days exclude weekends, UK bank holidays (from `gov.uk`) and any extra days off you register.
+Bank holidays you work can be switched back to working days in the Days Off Calendar.
 Click either bar to refresh.
 
 ## Install
@@ -30,7 +31,7 @@ All are in the Command Palette under **Copilot Usage Bars**:
 |---------|------|
 | Refresh | Fetch usage now |
 | Sign in to GitHub | Prompt for GitHub sign-in |
-| Days Off Calendar | Calendar to click days off (leave etc.) on and off |
+| Days Off Calendar | Calendar to click days off (leave etc.) on and off, and to mark bank holidays you are working |
 | Add Days Off | Add a day (`YYYY-MM-DD`) or range (`YYYY-MM-DD/YYYY-MM-DD`) |
 | Remove Days Off | Remove registered days off |
 | Show Log | Open the output log, including the raw quota response |
@@ -45,6 +46,7 @@ All are in the Command Palette under **Copilot Usage Bars**:
 | `copilotUsageBars.quotaKey` | `premium_interactions` | Quota to track. Available keys are in the log |
 | `copilotUsageBars.bankHolidayRegion` | `england-and-wales` | Also `scotland` or `northern-ireland` |
 | `copilotUsageBars.extraDaysOff` | `[]` | Days off, edited by the days off commands. Past entries are removed automatically |
+| `copilotUsageBars.workedBankHolidays` | `[]` | Bank holidays you are working, toggled from the calendar. Past entries are removed automatically |
 | `copilotUsageBars.githubScopes` | `["user:email"]` | OAuth scopes requested at sign-in |
 
 Usage also refreshes when the window regains focus or settings change, at most once a minute.

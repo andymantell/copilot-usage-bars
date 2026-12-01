@@ -14,9 +14,19 @@ function calendarHtml(nonce) {
   button:hover:not(:disabled) { background: var(--vscode-button-secondaryHoverBackground); }
   button:disabled { cursor: default; opacity: 0.4; }
   #grid button.off { background: var(--vscode-button-background); color: var(--vscode-button-foreground); opacity: 1; }
-  #grid button.today { border-color: var(--vscode-focusBorder); }
-  #grid button.weekend, #grid button.bank { background: transparent; }
-  .legend { margin-top: 14px; opacity: 0.7; font-size: 0.85em; }
+  #grid button.weekend { background: transparent; }
+  #grid button.bank { background: var(--vscode-charts-purple); color: var(--vscode-button-foreground); }
+  #grid button.bank.worked { background: var(--vscode-button-secondaryBackground); color: inherit; border: 1px dashed var(--vscode-charts-purple); }
+  #grid button.today { border: 1px solid var(--vscode-focusBorder); }
+  .key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 14px; font-size: 0.85em; }
+  .key span { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { display: inline-block; width: 1.2em; height: 1.2em; border-radius: 3px; border: 1px solid transparent; box-sizing: border-box; }
+  .swatch.work { background: var(--vscode-button-secondaryBackground); }
+  .swatch.off { background: var(--vscode-button-background); }
+  .swatch.bank { background: var(--vscode-charts-purple); }
+  .swatch.worked { background: var(--vscode-button-secondaryBackground); border: 1px dashed var(--vscode-charts-purple); }
+  .swatch.today { border-color: var(--vscode-focusBorder); }
+  .legend { margin-top: 10px; opacity: 0.7; font-size: 0.85em; }
 </style>
 </head>
 <body>
@@ -27,10 +37,17 @@ function calendarHtml(nonce) {
     <button id="now">Today</button>
   </div>
   <div id="grid"></div>
-  <div class="legend">Click a working day to toggle it as a day off. Weekends, bank holidays and past days are not selectable.</div>
+  <div class="key">
+    <span><i class="swatch work"></i>Working day</span>
+    <span><i class="swatch off"></i>Day off</span>
+    <span><i class="swatch bank"></i>Bank holiday (day off)</span>
+    <span><i class="swatch worked"></i>Bank holiday you are working</span>
+    <span><i class="swatch today"></i>Today</span>
+  </div>
+  <div class="legend">Click a working day to mark it as a day off. Bank holidays count as days off; click one to mark it as worked if you are working it, and click again to undo. Weekends and past days are not selectable.</div>
 <script nonce="${nonce}">
   const api = acquireVsCodeApi();
-  let st = { today: '', bank: new Set(), off: new Set() };
+  let st = { today: '', bank: new Set(), worked: new Set(), off: new Set() };
   let view = new Date();
   view.setDate(1);
   const pad = (n) => String(n).padStart(2, '0');
@@ -54,14 +71,20 @@ function calendarHtml(nonce) {
       const d = new Date(view.getFullYear(), view.getMonth(), n);
       const k = key(d);
       const weekend = d.getDay() === 0 || d.getDay() === 6;
-      const bank = st.bank.has(k);
+      const bank = !weekend && st.bank.has(k);
+      const off = st.off.has(k);
       const b = document.createElement('button');
       b.textContent = n;
       if (weekend) b.classList.add('weekend');
-      if (bank) { b.classList.add('bank'); b.title = 'Bank holiday'; }
-      if (st.off.has(k)) b.classList.add('off');
+      if (off) b.classList.add('off');
+      else if (bank) {
+        const worked = st.worked.has(k);
+        b.classList.add('bank');
+        if (worked) b.classList.add('worked');
+        b.title = worked ? 'Bank holiday (working) - click to make it a day off' : 'Bank holiday - click if you are working it';
+      }
       if (k === st.today) b.classList.add('today');
-      if (weekend || bank || k < st.today) b.disabled = true;
+      if (weekend || k < st.today) b.disabled = true;
       else b.onclick = () => api.postMessage({ type: 'toggle', date: k });
       grid.appendChild(b);
     }
@@ -73,7 +96,7 @@ function calendarHtml(nonce) {
 
   window.addEventListener('message', (e) => {
     if (e.data.type !== 'state') return;
-    st = { today: e.data.today, bank: new Set(e.data.bank), off: new Set(e.data.off) };
+    st = { today: e.data.today, bank: new Set(e.data.bank), worked: new Set(e.data.worked), off: new Set(e.data.off) };
     render();
   });
   api.postMessage({ type: 'ready' });
