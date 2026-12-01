@@ -1,10 +1,9 @@
 # Pre-publish review
 
-Code review of the extension ahead of publishing to the VS Code Marketplace, with required changes, suggested improvements, and the publishing steps. Items marked "Done" have been implemented; the rest have not.
+Code review of the extension ahead of publishing to the VS Code Marketplace, with required changes, suggested improvements, and the publishing steps. Items are removed once implemented.
 
 ## Must fix before publishing
 
-7. **No 401/403 handling.** A revoked or expired token shows a generic warning. Switch the bar to the sign-in prompt instead.
 8. **Unlimited or unsupported plans.** When there is no limited premium snapshot, the bars show an error. Hide them or show "Unlimited" instead.
 9. **Stale tooltip text.** The daily tooltip says "usage before VS Code started is not counted". That has not been true since the baseline started using the previous day's last reading.
 
@@ -13,7 +12,6 @@ Code review of the extension ahead of publishing to the VS Code Marketplace, wit
 10. **Month end and quota reset date.** `workingDaysLeft` counts to the end of the calendar month. It should count to the day before `quota_reset_date`. This account resets on the 1st; personal plans may reset on another day, which is not yet verified.
 11. **Weekend usage counted against Monday.** The baseline uses the last reading from any earlier date, so usage between Friday's last reading and Monday's first lands on Monday. This is probably acceptable, but document it in the README or tooltip.
 12. **Multiple windows.** Each VS Code window runs its own instance: separate polling, a separate watcher, and separate `globalState` writes. N windows means N API calls per interval. Coordinate between windows, for example by polling only from the focused window or sharing the last fetch time through `globalState`.
-13. **Chat activity watch.** Done: removed. GitHub's usage data lags too far behind chat activity for it to help, so the scheduled poll is used instead.
 14. **`refreshMinutes` needs a reload.** Restart the interval when the setting changes.
 15. **Duplicate focus cooldown.** The `> 60_000` check in `onDidChangeWindowState` repeats `MIN_REFRESH_MS`. Remove it.
 16. **Setting scope.** Pruning and calendar toggles write only to user (Global) settings, so `extraDaysOff` entries in workspace settings are never pruned. Mark `extraDaysOff` and `bankHolidayRegion` as `"scope": "application"`.

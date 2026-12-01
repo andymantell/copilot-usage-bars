@@ -110,6 +110,7 @@ function activate(context) {
   let lastRun = 0;
   let pending;
   let latest;
+  let authRejected = false;
   context.subscriptions.push({ dispose: () => clearTimeout(pending) });
 
   async function bankHolidays() {
@@ -273,12 +274,22 @@ function activate(context) {
   }
 
   async function getToken(interactive) {
-    const session = await vscode.authentication.getSession(
-      'github',
-      ['user:email'],
-      interactive ? { createIfNone: true } : { silent: true }
-    );
-    return session?.accessToken;
+    const options = !interactive ? { silent: true }
+      : authRejected ? { forceNewSession: { detail: 'GitHub rejected the previous sign-in for Copilot usage.' } }
+      : { createIfNone: true };
+    try {
+      const session = await vscode.authentication.getSession('github', ['user:email'], options);
+      return session?.accessToken;
+    } catch (e) {
+      // Thrown when the user cancels the sign-in prompt.
+      out.appendLine(`sign-in failed: ${e.message}`);
+      return undefined;
+    }
+  }
+
+  function showSignIn(tip) {
+    showError('$(sign-in) Copilot usage', tip);
+    monthItem.command = 'copilotUsageBars.signIn';
   }
 
   function pickSnapshot(data) {
@@ -318,10 +329,10 @@ function activate(context) {
     busy = true;
     lastRun = Date.now();
     try {
-      const token = await getToken(interactive);
+      // A rejected token stays cached by VS Code, so don't retry it until the user signs in again.
+      const token = authRejected && !interactive ? undefined : await getToken(interactive);
       if (!token) {
-        showError('$(sign-in) Copilot usage', 'Click to sign in to GitHub');
-        monthItem.command = 'copilotUsageBars.signIn';
+        showSignIn(authRejected ? 'GitHub rejected the sign-in. Click to sign in again' : 'Click to sign in to GitHub');
         return;
       }
       monthItem.command = 'copilotUsageBars.refresh';
@@ -330,7 +341,16 @@ function activate(context) {
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'copilot-usage-bars' },
       });
+      if (r.status === 401 || r.status === 403) {
+        authRejected = true;
+        out.appendLine(`copilot_internal/user returned HTTP ${r.status}; sign-in needed`);
+        showSignIn(
+          `GitHub rejected the sign-in (HTTP ${r.status}). Click to sign in again, with the account that has Copilot.`
+        );
+        return;
+      }
       if (!r.ok) throw new Error(`copilot_internal/user returned HTTP ${r.status}`);
+      authRejected = false;
       const data = await r.json();
       out.appendLine(
         `${new Date().toISOString()} ${JSON.stringify({
@@ -425,6 +445,11 @@ function activate(context) {
     vscode.commands.registerCommand('copilotUsageBars.openCalendar', openCalendar),
     vscode.window.onDidChangeWindowState((s) => {
       if (s.focused && Date.now() - lastRun > 60_000) refresh(false);
+    }),
+    vscode.authentication.onDidChangeSessions((e) => {
+      if (e.provider.id !== 'github') return;
+      authRejected = false;
+      refresh(false);
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('copilotUsageBars.alignment') || e.affectsConfiguration('copilotUsageBars.priority')) createItems();
