@@ -20,7 +20,6 @@ Code review of the extension ahead of publishing to the VS Code Marketplace, wit
 - **Undocumented endpoint.** `copilot_internal/user` is internal to GitHub and could change or be blocked at any time. Say so in the README and fail gracefully.
 - **Token use.** The extension sends the user's GitHub token to `api.github.com`. That is legitimate, but the README should state it plainly.
 - **Name and trademark.** "Copilot" is a GitHub/Microsoft trademark. A name like "Usage Pacer for Copilot", with "for" before the trademark, is the safer pattern. Marketplace policy on this has not been checked, so read the publisher agreement.
-- **Employer policy.** Check whether your employer has an IP or open-source policy that applies before publishing under your name.
 
 ## Manifest and packaging gaps
 
